@@ -2,15 +2,15 @@
 """海报提示词组合器：从 templates.json 注册表读取，插槽校验 + 清洗 + 防污染注入 + 拼装。
 
 架构字段：
-- layout_type: three_tier_plaque（1-10）/ arcade_centerpiece（11）/ fisheye_dynamic_track（12）
-- 氛围词槽: {氛围词}（vibe_particles），模板 11/12 使用；优先级 显式值 > 预设 > 模板专属默认 > 全局默认
+- layout_type: three_tier_plaque（1-10）/ arcade_centerpiece（11）/ fisheye_dynamic_track（12）/ coupon_feed_banner（13）
+- 氛围词槽: {氛围词}（vibe_particles），模板 11/12/13 使用；优先级 显式值 > 预设 > 模板专属默认 > 全局默认
 - 动态跳过插槽: 模板 11 跳过「主题元素与吉祥物」，强约束严禁吉祥物与人物
 
 用法：
   python3 compose_prompt.py --list
-  python3 compose_prompt.py --list --layout fisheye_dynamic_track
-  python3 compose_prompt.py --elements elements.json --template 12
-  python3 compose_prompt.py --elements elements.json --template 12 --vibe-preset 赛博夜经济
+  python3 compose_prompt.py --list --layout coupon_feed_banner
+  python3 compose_prompt.py --elements elements.json --template 13
+  python3 compose_prompt.py --elements elements.json --template 13 --vibe-preset fresh_travel
   python3 compose_prompt.py --show-config
 """
 
@@ -183,7 +183,7 @@ def main():
     parser.add_argument("--template", type=int, help="模板编号")
     parser.add_argument("--list", action="store_true", help="列出所有模板")
     parser.add_argument("--layout", help="按 layout_type 过滤模板列表")
-    parser.add_argument("--vibe-preset", help="氛围词预设名（节庆默认/冬日新年/电玩高能/春节大促/赛博夜经济）")
+    parser.add_argument("--vibe-preset", help="氛围词预设名（节庆默认/冬日新年/电玩高能/春节大促/赛博夜经济/festive_red/fresh_travel）")
     parser.add_argument("--show-config", action="store_true", help="显示注册表架构配置")
     args = parser.parse_args()
 

@@ -4,7 +4,11 @@
  * 与 compose_prompt.py 共用同一份 registry_version / layout_type / 氛围词预设。
  */
 
-export type LayoutType = "three_tier_plaque" | "arcade_centerpiece" | "fisheye_dynamic_track";
+export type LayoutType =
+  | "three_tier_plaque"
+  | "arcade_centerpiece"
+  | "fisheye_dynamic_track"
+  | "coupon_feed_banner";
 
 export interface TemplateMeta {
   id: number;
@@ -44,7 +48,7 @@ export function getTemplate(registry: Registry, id: number): TemplateMeta | unde
   return registry.templates.find((t) => t.id === id);
 }
 
-/** 按 layout_type 过滤模板（arcade_centerpiece=11 / fisheye_dynamic_track=12） */
+/** 按 layout_type 过滤模板（arcade_centerpiece=11 / fisheye_dynamic_track=12 / coupon_feed_banner=13） */
 export function getTemplatesByLayout(registry: Registry, layout: LayoutType): TemplateMeta[] {
   return registry.templates.filter((t) => t.layout_type === layout);
 }
