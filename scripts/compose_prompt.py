@@ -2,15 +2,15 @@
 """海报提示词组合器：从 templates.json 注册表读取，插槽校验 + 清洗 + 防污染注入 + 拼装。
 
 架构字段：
-- layout_type: three_tier_plaque（模板 1-10）/ arcade_centerpiece（模板 11）
-- 氛围词槽: {氛围词}（vibe_particles），模板 11 专用，缺省取注册表 default_slots
+- layout_type: three_tier_plaque（1-10）/ arcade_centerpiece（11）/ fisheye_dynamic_track（12）
+- 氛围词槽: {氛围词}（vibe_particles），模板 11/12 使用；优先级 显式值 > 预设 > 模板专属默认 > 全局默认
 - 动态跳过插槽: 模板 11 跳过「主题元素与吉祥物」，强约束严禁吉祥物与人物
 
 用法：
   python3 compose_prompt.py --list
-  python3 compose_prompt.py --list --layout arcade_centerpiece
-  python3 compose_prompt.py --elements elements.json --template 11
-  python3 compose_prompt.py --elements elements.json --template 11 --vibe-preset 冬日新年
+  python3 compose_prompt.py --list --layout fisheye_dynamic_track
+  python3 compose_prompt.py --elements elements.json --template 12
+  python3 compose_prompt.py --elements elements.json --template 12 --vibe-preset 赛博夜经济
   python3 compose_prompt.py --show-config
 """
 
@@ -119,11 +119,11 @@ def compose(registry, elements, template, vibe_preset=None):
         print("错误：缺少必填字段：" + "、".join(missing), file=sys.stderr)
         sys.exit(2)
 
-    # 模板 11 强约束校验：若用户硬塞吉祥物字段则警告
+    # 强约束校验：若模板声明 skip_slots 且用户硬塞该字段则警告（模板 11 严禁吉祥物）
     warnings = []
     if "主题元素与吉祥物" in skip and str(elements.get("主题元素与吉祥物", "")).strip():
         warnings.append(
-            "当前模板 layout_type=arcade_centerpiece（模板 11）强约束严禁吉祥物与人物，"
+            f"当前模板 layout_type={template['layout_type']}（模板 {template_num}）强约束严禁吉祥物与人物，"
             "已忽略「主题元素与吉祥物」字段；九宫格矩阵专注展示奖品与核心场景"
         )
 
@@ -138,12 +138,14 @@ def compose(registry, elements, template, vibe_preset=None):
         values.get("双行副标题") or values["主标题"], warnings
     )
 
-    # 氛围词：显式值 > 预设 > 注册表默认值（兼容 {氛围词} 与 {vibe_particles} 两种写法）
+    # 氛围词：显式值 > 预设 > 模板专属默认 > 全局默认（兼容 {氛围词} 与 {vibe_particles} 两种写法）
     vibe = str(values.get("vibe_particles") or values.get("氛围词") or "").strip()
     if not vibe and vibe_preset:
         vibe = registry["vibe_particle_presets"].get(vibe_preset, "")
         if not vibe:
             warnings.append(f"氛围词预设「{vibe_preset}」不存在，可用：{list(registry['vibe_particle_presets'])}")
+    if not vibe:
+        vibe = registry.get("template_vibe_defaults", {}).get(str(template_num), "")
     if not vibe:
         vibe = registry["default_slots"]["vibe_particles"]
     values["vibe_particles"] = vibe
@@ -181,7 +183,7 @@ def main():
     parser.add_argument("--template", type=int, help="模板编号")
     parser.add_argument("--list", action="store_true", help="列出所有模板")
     parser.add_argument("--layout", help="按 layout_type 过滤模板列表")
-    parser.add_argument("--vibe-preset", help="氛围词预设名（节庆默认/冬日新年/电玩高能）")
+    parser.add_argument("--vibe-preset", help="氛围词预设名（节庆默认/冬日新年/电玩高能/春节大促/赛博夜经济）")
     parser.add_argument("--show-config", action="store_true", help="显示注册表架构配置")
     args = parser.parse_args()
 

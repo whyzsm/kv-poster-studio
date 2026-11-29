@@ -4,7 +4,7 @@
  * 与 compose_prompt.py 共用同一份 registry_version / layout_type / 氛围词预设。
  */
 
-export type LayoutType = "three_tier_plaque" | "arcade_centerpiece";
+export type LayoutType = "three_tier_plaque" | "arcade_centerpiece" | "fisheye_dynamic_track";
 
 export interface TemplateMeta {
   id: number;
@@ -29,6 +29,7 @@ export interface Registry {
   global_negative_prompt: string;
   blank_footer_clause: string;
   default_slots: { vibe_particles: string };
+  template_vibe_defaults?: Record<string, string>;
   vibe_particle_presets: Record<string, string>;
   templates: TemplateMeta[];
 }
@@ -43,7 +44,7 @@ export function getTemplate(registry: Registry, id: number): TemplateMeta | unde
   return registry.templates.find((t) => t.id === id);
 }
 
-/** 按 layout_type 过滤模板（arcade_centerpiece 仅模板 11） */
+/** 按 layout_type 过滤模板（arcade_centerpiece=11 / fisheye_dynamic_track=12） */
 export function getTemplatesByLayout(registry: Registry, layout: LayoutType): TemplateMeta[] {
   return registry.templates.filter((t) => t.layout_type === layout);
 }
@@ -53,15 +54,19 @@ export function getSkippedSlots(template: TemplateMeta): string[] {
   return template.skip_slots ?? [];
 }
 
-/** 氛围词解析：显式值 > 预设 > 默认值 */
+/** 氛围词解析：显式值 > 预设 > 模板专属默认 > 全局默认值 */
 export function resolveVibeParticles(
   registry: Registry,
   explicit?: string,
   presetName?: string,
+  templateId?: number,
 ): string {
   if (explicit?.trim()) return explicit.trim();
   if (presetName && registry.vibe_particle_presets[presetName]) {
     return registry.vibe_particle_presets[presetName];
+  }
+  if (templateId && registry.template_vibe_defaults?.[String(templateId)]) {
+    return registry.template_vibe_defaults[String(templateId)];
   }
   return registry.default_slots.vibe_particles;
 }
@@ -80,7 +85,12 @@ export function composePrompt(
   }
 
   const values: Record<string, string> = { ...slots };
-  values["vibe_particles"] = resolveVibeParticles(registry, slots["vibe_particles"]);
+  values["vibe_particles"] = resolveVibeParticles(
+    registry,
+    slots["vibe_particles"] || slots["氛围词"],
+    undefined,
+    template.id,
+  );
   values["氛围词"] = values["vibe_particles"];
   values["品牌Logo与Slogan逻辑槽"] = isBlankFooter(values["品牌Logo与Slogan"])
     ? registry.blank_footer_clause

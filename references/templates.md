@@ -1,19 +1,20 @@
-# 海报提示词模板库（11 套）
+# 海报提示词模板库（12 套）
 
 所有模板共用以下占位符，组合时由 `scripts/compose_prompt.py` 统一替换：
 
 - `{主标题}` `{角标词}` `{核心场景与主角插画}` `{前景容器}` `{主题元素与吉祥物}` `{品牌Logo与Slogan}`
 - 可选占位符：`{双行副标题}` `{四位数字或短词}`（缺则由脚本兜底并给出警告）
 - 兼容写法：`{品牌Logo与Slogan逻辑槽}` 与 `{brand_footer_clause}` 等价，空值会触发标准留白文案
-- 氛围解耦插槽：`{氛围词}`（内部字段 `vibe_particles`，模板 11 专用），缺省取注册表默认「飞舞彩带、闪烁金色星光、悬浮金币与红包」；用户可用 `elements.json` 的 `vibe_particles`/`氛围词` 键覆盖，或用 `--vibe-preset` 选预设（节庆默认/冬日新年/电玩高能）
+- 氛围解耦插槽：`{氛围词}`（内部字段 `vibe_particles`，模板 11/12 使用），优先级 显式值 > 预设 > 模板专属默认 > 全局默认；模板 11 默认「飞舞彩带、闪烁金色星光、悬浮金币与红包」，模板 12 默认「明快蓝天白云、蓝白流光数据轨道、全息科技浮窗、速度线与悬浮飞行器」（注册表 `template_vibe_defaults`）；可用 `elements.json` 的 `vibe_particles`/`氛围词` 键覆盖，或用 `--vibe-preset` 选 5 档预设（节庆默认/冬日新年/电玩高能/春节大促/赛博夜经济）
 
 **架构字段 `layout_type`**：
 - `three_tier_plaque`：三段式牌匾构图（模板 1-10），顶部牌匾/头图 + 中部视窗 + 底部前景容器。
 - `arcade_centerpiece`：街机中心构图（模板 11），20% 紧凑悬浮头图 + 60% 巨型 3D 九宫格街机 + 20% 底座出奖口。
+- `fisheye_dynamic_track`：鱼眼动感轨道构图（模板 12），顶部悬浮标题 + 中景微缩建筑群 + 前景鱼眼冲屏轨道载具。
 - 注册表单一数据源为 `references/templates.json`，TypeScript 封装见 `scripts/templates.ts`，Python 拼装见 `scripts/compose_prompt.py`。
 
 **注册表元信息**（由脚本/注册表统一实现，模板正文不重复书写）：
-- `registry_version`: 2.2.0
+- `registry_version`: 2.3.0
 - `default_aspect_ratio`: 9:16（对应 ImageGen `size: 1024x1536`）
 - `guardrail`: 顶部强制注入参考图防污染隔离指令
 - `global_negative_prompt`: 追加在提示词末尾；若目标平台支持独立 negative_prompt 字段，则填入该字段
@@ -167,6 +168,23 @@ C4D 3D 微缩立体海报，磨砂黏土与哑光塑料材质，温暖柔和的�
 
 **插槽说明**：本模板 `layout_type=arcade_centerpiece`，强约束**严禁出现任何吉祥物或人物形象**；STATE_1 交互自动跳过「主题元素与吉祥物」采集（`skip_slots`），九宫格矩阵专注展示奖品与 `{核心场景与主角插画}`。`{氛围词}` 默认「飞舞彩带、闪烁金色星光、悬浮金币与红包」，可替换为冬日新年/电玩高能氛围（见注册表 `vibe_particle_presets`）。
 
+
+## 模板 12：3D 鱼眼奇幻轨道 / 未来漫游风（style_fisheye_track_3d）
+
+**style_id**：`style_fisheye_track_3d` ｜ **layout_type**：`fisheye_dynamic_track` ｜ **category**：未来漫游与时空穿越
+**适用场景**：未来出行漫游 / 节日返乡福利 / 城市地标联动 / 科技品牌开屏
+**视觉关键词**：wide-angle fisheye top-down view · strong perspective depth · C4D miniature cartoon buildings · glowing flowing data track · holographic tech floating windows · speed lines and flying vehicles · translucent volumetric lighting
+**风格一句话**：广角鱼眼俯视 + 强透视纵深 + 中景微缩建筑群 + 前景轨道载具冲屏，速度感与视觉冲击力极强。
+
+```
+竖版 3D 渲染海报，广角鱼眼俯视角与强透视纵深构图，画面充盈{氛围词}，细腻 C4D 材质与通透体积光影：
+1. 顶部悬浮标题区：左上角流光胶囊标签写“{角标词}”；上方居中金属描边 3D 倾斜立体大字“{主标题}”，下方紧跟深色科技横条白字“{双行副标题}”。
+2. 中景微缩世界区：远景与中景错落分布着“{核心场景与主角插画}”微缩卡通建筑群，高低起伏的流光轨道穿插环绕其间。
+3. 前景冲屏主体区：一条主轨道向屏幕下方飞速俯冲延伸，“{主题元素与吉祥物}”正乘坐“{前景容器}”沿轨道朝镜头兴奋疾驰，占据画面中心焦点，伴随{氛围词}向四周飞散，速度感与视觉冲击力极强，{品牌Logo与Slogan逻辑槽}。
+```
+
+**插槽说明**：本模板 `layout_type=fisheye_dynamic_track`，照常采集「主题元素与吉祥物」（作为轨道载具的乘坐者出现在前景焦点）。`{氛围词}` 默认「明快蓝天白云、蓝白流光数据轨道、全息科技浮窗、速度线与悬浮飞行器」，可切「春节大促」「赛博夜经济」预设（见注册表 `vibe_particle_presets`）。
+
 ---
 
 ## 模板选择建议
@@ -183,3 +201,4 @@ C4D 3D 微缩立体海报，磨砂黏土与哑光塑料材质，温暖柔和的�
 | 复古怀旧、独立品牌联名、年货市集 | 9 复古木刻丝网版画 |
 | 限时补贴、抢券、高转化快消 | 10 波普孟菲斯高能 |
 | 九宫格抽奖、红包派送、拉新裂变 H5 | 11 3D 互动抽奖机街机风 |
+| 未来出行、城市漫游、科技开屏、时空穿越 | 12 3D 鱼眼奇幻轨道未来漫游风 |
