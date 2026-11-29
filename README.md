@@ -6,7 +6,7 @@ WorkBuddy 用户级技能。把零散的海报要素，通过「确认要素 →
 
 | 能力 | 说明 |
 |---|---|
-| 13 套模板 | 国潮三段式、年画剪纸、科技银蓝、水墨留白、潮玩盲盒、集市灯会、平安春运相框、C4D 微缩舞台、木刻版画、波普孟菲斯、街机抽奖、鱼眼轨道、领券会场 |
+| 13 套模板 | 国潮三段式、年画剪纸、科技银蓝、水墨留白、潮玩盲盒、集市灯会、金箔拍立得相框、C4D 微缩舞台、木刻版画、波普孟菲斯、街机抽奖、鱼眼轨道、领券会场 |
 | 4 种构图架构 | `layout_type` 分类，决定采集字段与交互差异 |
 | 氛围词解耦 | `{氛围词}` 独立插槽，模板专属默认 + 7 档预设，显式值可覆盖 |
 | 强校验清洗 | 四字符校验、双行格式化、附件指代消解、空 Logo 留白、防污染 + 负向词 |
@@ -30,15 +30,15 @@ kv-poster-studio/
 ├── references/
 │   ├── templates.json            # 注册表单一数据源（13 套 / layout_type / 氛围词预设）
 │   ├── templates.md              # 13 套模板正文与场景速查表
-│   ├── style-reference.md        # 「平安春运」参考海报的真实风格规格
-│   └── example-trace.md          # 3 个端到端示例（模板 1 / 7 / 11）
+│   ├── style-reference.md        # 参考海报的真实风格规格
+│   └── example-trace.md          # 1 个基准端到端示例（模板 11 街机风）
 ├── scripts/
 │   ├── compose_prompt.py         # 组合器：校验 + 5 条清洗 + guardrail 注入
 │   └── templates.ts              # TypeScript 注册表封装，供前端/Node 消费
-└── assets/                       # 素材库，含三个子目录：角色形象 / Logo / 车辆
+└── （参考素材由用户按需提供，不随包分发）
 ```
 
-素材子目录的具体名称以仓库 `assets/` 实际结构为准。
+参考素材不随包分发；用户给出图片路径时作为 `image1` / `image2` 传入。
 
 ## 快速开始
 
@@ -59,12 +59,12 @@ python3 scripts/compose_prompt.py \
 
 ```json
 {
-  "主标题": "新年返乡寄",
+  "主标题": "购物节",
   "角标词": "2026",
-  "双行副标题": "领券寄年货 / 返乡更划算",
-  "四位数字或短词": "限时好礼",
-  "核心场景与主角插画": "品牌快递车与城市地标微缩模型",
-  "前景容器": "敞口品牌快递盒",
+  "双行副标题": "好礼相送 / 惊喜不断",
+  "四位数字或短词": "惊喜连连",
+  "核心场景与主角插画": "品牌主视觉与城市地标微缩模型",
+  "前景容器": "敞口的礼品盒",
   "主题元素与吉祥物": "橙黄色方块吉祥物手持优惠券",
   "品牌Logo与Slogan": "无"
 }
@@ -88,7 +88,7 @@ python3 scripts/compose_prompt.py --show-config                   # 查看注册
 | 4 | 水墨留白诗意 | `style_ink_zen` | `three_tier_plaque` |
 | 5 | 潮玩盲盒 3D | `style_blindbox_3d` | `three_tier_plaque` |
 | 6 | 热闹集市灯会 | `style_night_fair` | `three_tier_plaque` |
-| 7 | 平安春运相框风（严格还原参考图） | `style_chunyun_photoframe` | `three_tier_plaque` |
+| 7 | 金箔拍立得相框风（严格还原参考图） | `style_chunyun_photoframe` | `three_tier_plaque` |
 | 8 | C4D 电商微缩舞台 | `style_c4d_miniature` | `three_tier_plaque` |
 | 9 | 复古木刻丝网版画 | `style_vintage_screenprint` | `three_tier_plaque` |
 | 10 | 波普孟菲斯高能 | `style_pop_memphis` | `three_tier_plaque` |

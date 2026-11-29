@@ -22,6 +22,13 @@ export interface TemplateMeta {
   skip_slots?: string[];
   hard_constraints?: string[];
   template_body: string;
+  prompt_en?: string;
+  typography_constraints?: {
+    title_circle_count?: number;
+    badge_length_range?: [number, number];
+    stamp_length?: number;
+    reference_weight_range?: [number, number];
+  };
 }
 
 export interface Registry {
@@ -30,9 +37,10 @@ export interface Registry {
   default_image_size: string;
   layout_types: Record<LayoutType, { description: string; templates: number[] }>;
   guardrail: string;
+  guardrail_by_layout?: Record<string, string>;
   global_negative_prompt: string;
   blank_footer_clause: string;
-  default_slots: { vibe_particles: string };
+  default_slots: Record<string, string>;
   template_vibe_defaults?: Record<string, string>;
   vibe_particle_presets: Record<string, string>;
   templates: TemplateMeta[];
@@ -89,6 +97,14 @@ export function composePrompt(
   }
 
   const values: Record<string, string> = { ...slots };
+  // 用户层非必填字段缺省：与 Python 版一致，从注册表 default_slots 确定性兜底
+  const defaults = registry.default_slots ?? {};
+  for (const key of SOFT_SLOTS) {
+    if (!values[key]?.trim()) {
+      const fallback = (defaults[key] ?? "").replace("{year}", String(new Date().getFullYear()));
+      if (fallback) values[key] = fallback;
+    }
+  }
   values["vibe_particles"] = resolveVibeParticles(
     registry,
     slots["vibe_particles"] || slots["氛围词"],
@@ -106,15 +122,19 @@ export function composePrompt(
   }
 
   if (!prompt.slice(0, 120).includes("严格参考")) {
-    prompt = `${registry.guardrail}\n\n${prompt}`;
+    const guardrail = registry.guardrail_by_layout?.[template.layout_type] ?? registry.guardrail;
+    prompt = `${guardrail}\n\n${prompt}`;
   }
   return `${prompt.trimEnd()}\n\n【负向约束】画面中不出现：${registry.global_negative_prompt}`;
 }
 
-const REQUIRED_SLOTS = [
-  "主标题",
+/** 用户层必填仅两项（与 compose_prompt.py 的 REQUIRED_FIELDS 保持一致） */
+const REQUIRED_SLOTS = ["主标题", "核心场景与主角插画"];
+/** 缺省时由注册表 default_slots 确定性兜底 */
+const SOFT_SLOTS = [
   "角标词",
-  "核心场景与主角插画",
+  "双行副标题",
+  "四位数字或短词",
   "前景容器",
   "主题元素与吉祥物",
   "品牌Logo与Slogan",
