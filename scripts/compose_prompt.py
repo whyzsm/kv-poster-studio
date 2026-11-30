@@ -4,19 +4,14 @@ _SAVED_ARGV = list(_sys.argv)
 if "--lang" in _sys.argv:
     _i = _sys.argv.index("--lang")
     del _sys.argv[_i:_i+2]
-"""海报 / Banner / 活动页提示词组合器：从 templates.json 注册表读取，插槽校验 + 清洗 + 防污染注入 + 拼装。
-
-支持产物形态（--deliverable）：
-- kv_poster        (1-13): 竖版 KV 海报 (9:16 / 1024x1536)
-- banner           (14-16): 横版营销 Banner (16:9 / 21:9 / 3:1 -> 1536x1024)
-- banner_page_img  (13, 17): Banner 活动页 · 视觉长图模式 (9:16 / 1024x1536)
-- banner_page_html (14, 16, 18): Banner 活动页 · Hero Banner 出图 + 单文件 HTML 联动 (16:9 -> 1536x1024)
+"""正交式提示词组合器：任意风格模板 (1-14) × 任意产物类型 (kv_poster / banner / banner_page_img / banner_page_html)。
 
 用法：
   python3 compose_prompt.py --list
-  python3 compose_prompt.py --list --deliverable banner
-  python3 compose_prompt.py --elements elements.json --deliverable banner --ratio 16:9 --template 14
-  python3 compose_prompt.py --elements elements.json --deliverable banner_page_img --template 17
+  python3 compose_prompt.py --elements elements.json --deliverable kv_poster --template 1
+  python3 compose_prompt.py --elements elements.json --deliverable banner --ratio 16:9 --template 1
+  python3 compose_prompt.py --elements elements.json --deliverable banner_page_img --template 8
+  python3 compose_prompt.py --elements elements.json --deliverable banner_page_html --ratio 16:9 --template 14
   python3 compose_prompt.py --show-config
 """
 
@@ -46,37 +41,28 @@ OPTIONAL_FIELDS = ["vibe_particles", "氛围词", "画幅比例"]
 
 NULL_FOOTER_VALUES = {"无", "不需要", "不展示", "", "null", "none"}
 HORIZONTAL_DELIVERABLES = {"banner", "banner_page_html"}
-
-# 规则 3：附件指代正则
+VERTICAL_DELIVERABLES = {"kv_poster", "banner_page_img"}
+HORIZONTAL_RATIOS = {"16:9", "21:9", "3:1"}  # 与 --ratio choices / registry.ratio_size_map 对齐
 ATTACHMENT_RE = re.compile(r"附件\s*[0-9一二三四五六七八九十]+")
 
 
 def load_registry():
-    """读取 JSON 注册表（单一数据源）。"""
     return json.loads(REGISTRY_FILE.read_text(encoding="utf-8"))
 
 
-def get_template_deliverables(template):
-    return template.get("deliverable_types", ["kv_poster"])
-
-
-def list_templates(registry, layout=None, deliverable=None):
+def list_templates(registry, layout=None):
     templates = registry["templates"]
     if layout:
         templates = [t for t in templates if t["layout_type"] == layout]
-    if deliverable:
-        templates = [t for t in templates if deliverable in get_template_deliverables(t)]
     for t in templates:
         skip = f" [跳过:{'/'.join(t['skip_slots'])}]" if t.get("skip_slots") else ""
-        delivs = ",".join(get_template_deliverables(t))
-        print(f"{t['id']}. {t['name']} [{t['layout_type']} | {delivs}] — {t['summary']}{skip}")
+        print(f"{t['id']}. {t['name']} [{t['layout_type']}] — {t['summary']}{skip} (支持: kv_poster/banner/banner_page_img/banner_page_html)")
 
 
 def show_config(registry):
     print(f"registry_version: {registry['registry_version']}")
-    print(f"default_aspect_ratio: {registry['default_aspect_ratio']} / {registry['default_image_size']}")
     if "deliverable_types" in registry:
-        print("deliverable_types:")
+        print("deliverable_types (正交产物类型，适用于全部模板):")
         for key, val in registry["deliverable_types"].items():
             print(f"  - {key}: {val['description']} (默认 {val['default_ratio']} / {val['default_size']})")
     print("layout_types:")
@@ -88,7 +74,6 @@ def show_config(registry):
 
 
 def normalize_stamp(value, warnings):
-    """规则 1：stamp_chars 必须严格 4 个字符。"""
     text = str(value).strip()
     if len(text) != 4:
         warnings.append(
@@ -99,7 +84,6 @@ def normalize_stamp(value, warnings):
 
 
 def normalize_subtitle(value, warnings, allow_single_line=False):
-    """规则 2：KV 强制双行「上行 / 下行」；横版 Banner 允许单行副标题。"""
     text = str(value).strip()
     parts = [p.strip() for p in re.split(r"[/／]", text) if p.strip()]
     if len(parts) == 2:
@@ -109,7 +93,7 @@ def normalize_subtitle(value, warnings, allow_single_line=False):
         return f"{parts[0]} / {parts[1]}"
     if allow_single_line and len(parts) == 1:
         if len(parts[0]) > 18:
-            warnings.append(f"横版副标题「{parts[0]}」为 {len(parts[0])} 字，建议控制在 18 字以内以保证可读性")
+            warnings.append(f"横版副标题「{parts[0]}」为 {len(parts[0])} 字，建议控制在 18 字以内")
         return parts[0]
     if len(parts) > 2:
         warnings.append(f"副标题「{text}」被斜杠分成 {len(parts)} 段，应为双行")
@@ -119,7 +103,6 @@ def normalize_subtitle(value, warnings, allow_single_line=False):
 
 
 def normalize_footer(value, registry, is_horizontal=False):
-    """规则 4：Logo 空值触发留白规则（横版与竖版区分）。"""
     text = str(value).strip()
     if text.lower() in NULL_FOOTER_VALUES or text.startswith("无，"):
         if is_horizontal:
@@ -130,40 +113,90 @@ def normalize_footer(value, registry, is_horizontal=False):
 
 
 def resolve_attachment_refs(values, warnings):
-    """规则 3：附件指代消解，禁止「附件 N」原样进入提示词。"""
     for field in ("前景容器", "主题元素与吉祥物", "核心场景与主角插画"):
         text = str(values.get(field, ""))
         if ATTACHMENT_RE.search(text):
             warnings.append(
-                f"字段「{field}」仍含附件指代：{text}；"
-                "必须替换为已确认的具体视觉描述（如「橙黄色方块吉祥物，带笑脸与手套」），生图模型无法理解「附件 N」"
+                f"字段「{field}」仍含附件指代：{text}；必须替换为具体视觉描述"
             )
 
 
-def resolve_ratio_and_size(registry, template, deliverable, ratio=None):
-    deliverable_cfg = registry.get("deliverable_types", {}).get(deliverable, {})
-    resolved_ratio = (
-        ratio
-        or template.get("default_ratio")
-        or deliverable_cfg.get("default_ratio")
-        or registry.get("default_aspect_ratio", "9:16")
-    )
-    ratio_size_map = registry.get("ratio_size_map", {})
+def resolve_ratio_and_size(registry, deliverable, ratio=None, warnings=None):
+    """按产物类型约束画幅：竖版类型固定 9:16，忽略外部传入的横版比例。"""
+    cfg = registry.get("deliverable_types", {}).get(deliverable, {})
+    default_ratio = cfg.get("default_ratio") or registry.get("default_aspect_ratio", "9:16")
+    if deliverable in VERTICAL_DELIVERABLES:
+        resolved_ratio = default_ratio
+        if ratio and ratio != resolved_ratio:
+            msg = f"产物类型 {deliverable} 固定为竖版 {resolved_ratio}，已忽略传入的 --ratio {ratio}"
+            if warnings is not None:
+                warnings.append(msg)
+            else:
+                print("警告：" + msg, file=sys.stderr)
+    elif ratio and ratio not in HORIZONTAL_RATIOS:
+        msg = f"产物类型 {deliverable} 不支持画幅 --ratio {ratio}，已回退为 {default_ratio}"
+        if warnings is not None:
+            warnings.append(msg)
+        else:
+            print("警告：" + msg, file=sys.stderr)
+        resolved_ratio = default_ratio
+    else:
+        resolved_ratio = ratio or default_ratio
     resolved_size = (
-        ratio_size_map.get(resolved_ratio)
-        or deliverable_cfg.get("default_size")
+        registry.get("ratio_size_map", {}).get(resolved_ratio)
+        or cfg.get("default_size")
         or registry.get("default_image_size", "1024x1536")
     )
     return resolved_ratio, resolved_size
 
 
-def compose(registry, elements, template, vibe_preset=None, deliverable=None, ratio=None):
+def apply_deliverable_adapter(prompt, deliverable, values, ratio, size):
+    """正交类型适配层：将任意风格模板动态适配为 kv_poster / banner / banner_page_img / banner_page_html。"""
+    cta = str(values.get("CTA按钮文案", "")).strip()
+    cta_clause = f"并配置高对比圆角胶囊 CTA 按钮写“{cta}”" if cta and cta not in NULL_FOOTER_VALUES else "不放置多余按钮"
+    direction = values.get("布局方向", "左文右图")
+    modules = values.get("活动页核心模块", "满减福利券包、阶梯抽奖奖池、活动规则说明")
+
+    if deliverable == "kv_poster":
+        adapted = re.sub(r"（\{?画幅比例\}?[^）]*横版[^）]*）", f"（{ratio} 竖版构图）", prompt)
+        adapted = adapted.replace("横版商业营销 Banner", "竖版商业 KV 海报")
+        return adapted + f"\n\n【产物类型与尺寸】产物类型=kv_poster，目标比例 {ratio}（ImageGen size={size}）。"
+
+    if deliverable in ("banner", "banner_page_html"):
+        adapted = prompt.replace("竖版", "横版")
+        banner_header = (
+            f"【横版 Banner 构图重排指令】严格保留下方模板的视觉风格、色彩体系、材质肌理与氛围粒子，但将版式重构为"
+            f"「{ratio} 横版宽屏（{direction}）」：文字安全区（标题“{values['主标题']}”、副标题“{values['双行副标题']}”、角标“{values['角标词']}”，{cta_clause}）"
+            "保持干净渐变留白；核心主体置于视觉焦点区，严禁竖版三段式堆叠、严禁主体遮挡文字、严禁出现竖版海报边框。\n\n"
+        )
+        return (
+            banner_header
+            + adapted
+            + f"\n\n【产物类型与尺寸】产物类型={deliverable}，目标比例 {ratio}（ImageGen size={size}）。"
+        )
+
+    if deliverable == "banner_page_img":
+        page_header = (
+            f"【活动页长图构图重排指令】严格保留下方模板的视觉风格、色彩体系、材质肌理与氛围粒子，"
+            f"输出「{ratio} 竖版活动会场长图」并按三段式页面流编排：\n"
+            f"1. 顶部运营头图区（占 30%）：沿用本模板风格呈现“{values['主标题']}”、“{values['双行副标题']}”与“{values['核心场景与主角插画']}”。\n"
+            f"2. 中部活动模块区（占 50%）：与头图主色调一致的圆角悬浮 UI 卡片流，清晰分区展示“{modules}”，数字与利益点高对比易读。\n"
+            f"3. 底部规则与转化区（占 20%）：精简活动规则摘要，{cta_clause}。\n\n"
+        )
+        return (
+            page_header
+            + prompt
+            + f"\n\n【产物类型与尺寸】产物类型=banner_page_img，目标比例 {ratio}（ImageGen size={size}）。"
+        )
+
+    return prompt
+
+
+def compose(registry, elements, template, vibe_preset=None, deliverable="kv_poster", ratio=None):
     template_num = template["id"]
-    resolved_deliverable = deliverable or get_template_deliverables(template)[0]
-    is_horizontal = resolved_deliverable in HORIZONTAL_DELIVERABLES
-    resolved_ratio, resolved_size = resolve_ratio_and_size(
-        registry, template, resolved_deliverable, ratio
-    )
+    is_horizontal = deliverable in HORIZONTAL_DELIVERABLES
+    warnings = []
+    resolved_ratio, resolved_size = resolve_ratio_and_size(registry, deliverable, ratio, warnings)
 
     skip = set(template.get("skip_slots", []))
     if is_horizontal:
@@ -175,11 +208,9 @@ def compose(registry, elements, template, vibe_preset=None, deliverable=None, ra
         print("错误：缺少必填字段：" + "、".join(missing), file=sys.stderr)
         sys.exit(2)
 
-    warnings = []
     if "主题元素与吉祥物" in skip and str(elements.get("主题元素与吉祥物", "")).strip():
         warnings.append(
-            f"当前模板 layout_type={template['layout_type']}（模板 {template_num}）强约束不使用吉祥物，"
-            "已忽略「主题元素与吉祥物」字段"
+            f"当前模板 layout_type={template['layout_type']}（模板 {template_num}）强约束不使用吉祥物，已忽略该字段"
         )
 
     values = dict(elements)
@@ -238,28 +269,26 @@ def compose(registry, elements, template, vibe_preset=None, deliverable=None, ra
         )
         prompt = layout_guardrail + "\n\n" + prompt
 
-    if is_horizontal:
-        prompt += (
-            f"\n\n【构图与尺寸元数据】目标比例 {resolved_ratio}（ImageGen size={resolved_size}），"
-            "保持横版安全区干净留白，严禁竖版边框或主体遮挡文字。"
-        )
-    else:
-        prompt += f"\n\n【构图与尺寸元数据】目标比例 {resolved_ratio}（ImageGen size={resolved_size}）。"
-
+    prompt = apply_deliverable_adapter(prompt, deliverable, values, resolved_ratio, resolved_size)
     prompt = prompt.rstrip() + "\n\n【负向约束】画面中不出现：" + registry["global_negative_prompt"]
 
     if warnings:
         print("警告：" + " | ".join(warnings), file=sys.stderr)
-    return prompt, resolved_deliverable, resolved_ratio, resolved_size
+    return prompt, resolved_ratio, resolved_size
 
 
 def main():
-    parser = argparse.ArgumentParser(description="KV 海报 / Banner / 活动页提示词组合器")
+    parser = argparse.ArgumentParser(description="正交式提示词组合器：14 套风格 × 4 种产物类型")
     parser.add_argument("--elements", help="要素 JSON 文件路径")
-    parser.add_argument("--template", type=int, help="模板编号")
-    parser.add_argument("--deliverable", choices=["kv_poster", "banner", "banner_page_img", "banner_page_html"], help="产物形态")
+    parser.add_argument("--template", type=int, help="风格模板编号 (1-14)")
+    parser.add_argument(
+        "--deliverable",
+        default="kv_poster",
+        choices=["kv_poster", "banner", "banner_page_img", "banner_page_html"],
+        help="产物类型（默认 kv_poster）",
+    )
     parser.add_argument("--ratio", choices=["9:16", "16:9", "21:9", "3:1"], help="目标画幅比例")
-    parser.add_argument("--list", action="store_true", help="列出所有模板")
+    parser.add_argument("--list", action="store_true", help="列出所有风格模板")
     parser.add_argument("--layout", help="按 layout_type 过滤模板列表")
     parser.add_argument("--vibe-preset", help="氛围词预设名")
     parser.add_argument("--show-config", action="store_true", help="显示注册表架构配置")
@@ -272,7 +301,7 @@ def main():
         return
 
     if args.list:
-        list_templates(registry, args.layout, args.deliverable)
+        list_templates(registry, args.layout)
         return
 
     if not args.elements or not args.template:
@@ -283,10 +312,10 @@ def main():
         parser.error(f"模板编号 {args.template} 不存在，可用：{[t['id'] for t in registry['templates']]}")
 
     elements = json.loads(Path(args.elements).read_text(encoding="utf-8"))
-    prompt, deliv, ratio, size = compose(
+    prompt, ratio, size = compose(
         registry, elements, template, args.vibe_preset, args.deliverable, args.ratio
     )
-    print(f"【模板 {template['id']}：{template['name']} | layout={template['layout_type']} | deliverable={deliv} | ratio={ratio} | size={size}】\n")
+    print(f"【模板 {template['id']}：{template['name']} | deliverable={args.deliverable} | ratio={ratio} | size={size}】\n")
     print(prompt)
 
 
